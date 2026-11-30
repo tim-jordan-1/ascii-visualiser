@@ -3,29 +3,44 @@
 usage: analyse.py <job_dir> --url <link> | --file <path>
 
 Writes <job_dir>/status.json while it runs and <job_dir>/track.json when done:
-  title, duration, bpm, beats [s], downbeats [s], sections [{start, end}] (5), stems {name: relative mp3 path}, lyrics [{t ms, word}]
+  schema (1),   title, duration, bpm, beats [s], downbeats [s], sections [{start, end}] (5), stems {name: relative mp3 path}, lyrics [{t ms, word}]
 Stems come from Demucs htdemucs (drums, bass, other, vocals). Lyrics come from faster-whisper on the vocals stem.
 """
-import json, os, subprocess, sys, time
+import json, os, signal, subprocess, sys, time
 from pathlib import Path
 
 JOB = Path(sys.argv[1]).resolve()
 JOB.mkdir(parents=True, exist_ok=True)
 PY = sys.executable
-WHISPER = os.environ.get("WHISPER_MODEL", "small")
+WHISPER = os.environ.get("WHISPER_MODEL", "base")
 
 
 def status(stage, pct, msg="", error=None):
     (JOB / "status.json").write_text(json.dumps({"stage": stage, "pct": pct, "msg": msg, "error": error, "at": time.time(), "pid": os.getpid()}))
 
 
-def run(cmd, log):
+CHILD = None
+
+
+def on_term(*_):
+    if CHILD and CHILD.poll() is None:
+        CHILD.terminate()
+    status("error", 0, "", "cancelled")
+    os._exit(1)
+
+
+signal.signal(signal.SIGTERM, on_term)
+
+
+def run(cmd, log, env=None):
+    global CHILD
     with open(JOB / "log.txt", "a") as f:
         f.write("\n$ " + " ".join(map(str, cmd)) + "\n")
         f.flush()
-        r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT)
-    if r.returncode:
-        raise RuntimeError(f"{log} failed (exit {r.returncode}); see log.txt")
+        CHILD = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, env=env)
+        rc = CHILD.wait()
+    if rc:
+        raise RuntimeError(f"{log} failed (exit {rc}); see log.txt")
 
 
 def fetch(args):
@@ -34,7 +49,7 @@ def fetch(args):
         return src, (JOB / "title.txt").read_text().strip().splitlines()[0]
     if args[0] == "--url":
         status("download", 5, "fetching audio from the link")
-        run([PY, "-m", "yt_dlp", "-x", "--audio-format", "wav", "--no-playlist", "-o", str(JOB / "src.%(ext)s"),
+        run(["yt-dlp", "-x", "--audio-format", "wav", "--no-playlist", "-o", str(JOB / "src.%(ext)s"),
              "--print-to-file", "%(title)s", str(JOB / "title.txt"), args[1]], "yt-dlp")
         title = (JOB / "title.txt").read_text().strip().splitlines()[0]
     else:
@@ -50,7 +65,17 @@ def separate(src):
     if all((d / f"{n}.mp3").exists() for n in ("drums", "bass", "other", "vocals")):
         return {n: str((d / f"{n}.mp3").relative_to(JOB)) for n in ("drums", "bass", "other", "vocals")}
     status("separate", 15, "separating stems with Demucs (this is the slow part)")
-    run([PY, "-m", "demucs", "-n", "htdemucs", "--mp3", "--mp3-bitrate", "160", "-d", "cpu", "-o", str(JOB / "sep"), str(src)], "demucs")
+    env = {**os.environ, "PYTORCH_ENABLE_MPS_FALLBACK": "1"}
+    dev = os.environ.get("PP_DEVICE", "mps")
+    cmd = lambda d: [PY, "-m", "demucs", "-n", "htdemucs", "--mp3", "--mp3-bitrate", "160", "-d", d, "-o", str(JOB / "sep"), str(src)]
+    try:
+        run(cmd(dev), "demucs", env)
+    except RuntimeError as e:
+        if dev != "mps":
+            raise
+        with open(JOB / "log.txt", "a") as f:
+            f.write(f"\ndemucs on mps failed ({e}); retrying with -d cpu\n")
+        run(cmd("cpu"), "demucs", env)
     d = JOB / "sep" / "htdemucs" / src.stem
     return {n: str((d / f"{n}.mp3").relative_to(JOB)) for n in ("drums", "bass", "other", "vocals")}
 
@@ -117,12 +142,12 @@ def main():
         stems = separate(src)
         dur, bpm, bt, db, sections = beats_and_sections(src, stems)
         words = lyrics(stems)
-        (JOB / "track.json").write_text(json.dumps({"title": title, "duration": dur, "bpm": bpm, "beats": bt, "downbeats": db,
+        (JOB / "track.json").write_text(json.dumps({"schema": 1, "title": title, "duration": dur, "bpm": bpm, "beats": bt, "downbeats": db,
                                                     "sections": sections, "stems": stems, "lyrics": words}))
         status("done", 100, "ready")
     except Exception as e:  # the page shows the message
         status("error", 0, "", str(e))
-        raise
+        sys.exit(1)
 
 
 if __name__ == "__main__":

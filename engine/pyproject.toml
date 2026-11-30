@@ -1,5 +1,5 @@
 [project]
-name = "pp-engine"
+name = "print-performer-engine"
 version = "0.1.0"
 requires-python = "==3.12.*"
-dependencies = ["demucs", "faster-whisper", "librosa", "soundfile", "torch>=2.15", "numpy>=2.5"]
+dependencies = ["demucs", "faster-whisper", "librosa", "soundfile", "torch>=2.15", "numpy>=2.5", "imageio-ffmpeg"]
