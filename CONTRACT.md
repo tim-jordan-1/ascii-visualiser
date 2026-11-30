@@ -37,7 +37,7 @@ python analyse.py <job_dir> --url <link> | --file <path>
 - Writes `<job_dir>/track.json` at the end with `"schema": 1` plus today's fields.
 - Exits 0 on success, 1 on error (status `error` has the message).
 - Calls `yt-dlp` and `ffmpeg` from `PATH`. Demucs device from env `PP_DEVICE` (default `mps`). If Demucs fails on `mps`, it retries once with `cpu` and logs the reason. Whisper model from `WHISPER_MODEL` (default `base`).
-- Exits on SIGTERM without leaving child processes (children are in its process group; the shell kills the group).
+- Exits on SIGTERM without leaving child processes (the shell kills its process group).
 
 ## Preload bridge: `window.bridge`
 
