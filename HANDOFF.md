@@ -17,8 +17,11 @@ Contract: CONTRACT.md.
 - engine: job1 MPS, forced CPU retry, SIGTERM cancel (commit 23978df).
 - `npx playwright test test/e2e/shell.spec.js` 7 passed; `test/e2e/ui.spec.js` 6 passed (commit cc255ad).
 
-## In progress
-- `PP_E2E_FULL=1 npx playwright test test/e2e/setup.spec.js`: real uv setup + YouTube link job, PATH without Homebrew.
+## Verified (final, 2026-12-01)
+- `npx playwright test`: 14 passed, 2 skipped (full tests gated).
+- `PP_E2E_FULL=1` setup.spec: passes from source and against the packaged app (PP_TEST_EXE).
+- Packaged relaunch ready in 1.2 s. Remove engine data and library delete work via UI.
 
-## Next
-- npm run dist (vendor/bin/uv via scripts/fetch-bin.sh), test packaged .dmg on a fresh APP_DATA, README, update plan in vault.
+## Not done (needs the user)
+- Create the GitHub repo (private), run the security-audit skill before going public or releasing.
+- Gatekeeper Open Anyway on a downloaded dmg, real camera prompt, real hands.
