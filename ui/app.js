@@ -257,9 +257,11 @@ const openTrack = id => loadStems(id).catch(e => fail('could not load the track:
 // One subscription for the whole page; the shell runs one job at a time.
 if (B) B.onJob(s => {
   if (s.stage === 'done') return openTrack(s.id).then(refreshLib);
+  if (s.stage === 'error' && s.error === 'cancelled') { jobMsg('analysis cancelled'); return jobEnd(); }
   if (s.stage === 'error') return fail('analysis failed: ' + (s.error || s.msg || 'unknown'));
   jobMsg(`${s.stage} ${s.pct}% · ${s.msg}`); jobUI(s);
 });
+$('jobCancel').onclick = () => { if (B) B.cancel(); };
 async function analyse(arg, label) {
   ensureCtx(); jobStart(label); jobUI({ stage: 'download', pct: 0, msg: 'starting' });
   try {

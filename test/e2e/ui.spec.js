@@ -69,6 +69,19 @@ test('library lists the analysed track', async () => {
   await expect(page.locator('#library')).toContainText('clip20');
 });
 
+test('Cancel stops a running analysis and leaves no process', async () => {
+  const copy = path.join(data, 'cancel-me.wav');
+  fs.copyFileSync(CLIP, copy);
+  await page.setInputFiles('#trackFile', copy);
+  await expect(page.locator('#jobPanel')).toBeVisible();
+  await page.waitForTimeout(3000);
+  await page.click('#jobCancel');
+  await expect(page.locator('#jobPanel')).toBeHidden({ timeout: 10_000 });
+  await page.waitForTimeout(1500);
+  const left = require('child_process').execSync(`pgrep -f "${data}/tracks" || true`).toString().trim();
+  expect(left).toBe('');
+});
+
 test('camera turns on with the fake device and MediaPipe runs', async () => {
   await page.click('#handsBtn');
   await expect(page.locator('#camMsg')).not.toContainText(/blocked|failed|loading/, { timeout: 30_000 });

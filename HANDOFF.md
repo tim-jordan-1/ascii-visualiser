@@ -13,8 +13,12 @@ Contract: CONTRACT.md.
 - net.fetch(file://) ignores Range -> custom handler.
 - Lock without floors -> torch 2.2.2; floors torch>=2.15 numpy>=2.5.
 
+## Verified (2026-12-01)
+- engine: job1 MPS, forced CPU retry, SIGTERM cancel (commit 23978df).
+- `npx playwright test test/e2e/shell.spec.js` 7 passed; `test/e2e/ui.spec.js` 6 passed (commit cc255ad).
+
 ## In progress
-- Parallel subagents: engine, renderer, shell.
+- `PP_E2E_FULL=1 npx playwright test test/e2e/setup.spec.js`: real uv setup + YouTube link job, PATH without Homebrew.
 
 ## Next
-- Integrate, e2e test, npm run dist, README.
+- npm run dist (vendor/bin/uv via scripts/fetch-bin.sh), test packaged .dmg on a fresh APP_DATA, README, update plan in vault.
