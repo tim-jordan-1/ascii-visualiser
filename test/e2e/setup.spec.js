@@ -17,7 +17,8 @@ test.beforeAll(async () => {
   const env = { ...process.env, PP_APP_DATA: data };
   delete env.PP_PYTHON;
   env.PATH = '/usr/bin:/bin'; // no Homebrew: the app must use only what it bundles or downloads
-  app = await electron.launch({ args: [ROOT], cwd: ROOT, env });
+  const exe = process.env.PP_TEST_EXE; // packaged app binary, or run from source
+  app = await electron.launch(exe ? { executablePath: exe, env } : { args: [ROOT], cwd: ROOT, env });
   page = await app.firstWindow();
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

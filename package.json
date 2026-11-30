@@ -16,15 +16,40 @@
   "build": {
     "appId": "app.printperformer.desktop",
     "productName": "Print Performer",
-    "files": ["electron/**", "ui/**", "package.json"],
+    "files": [
+      "electron/**",
+      "ui/**",
+      "package.json"
+    ],
     "extraResources": [
-      { "from": "engine", "to": "engine", "filter": ["**/*", "!**/__pycache__/**", "!.venv/**"] },
-      { "from": "vendor/bin/uv", "to": "bin/uv" }
+      {
+        "from": "engine",
+        "to": "engine",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!.venv/**"
+        ]
+      },
+      {
+        "from": "vendor/bin/uv",
+        "to": "bin/uv"
+      }
     ],
     "mac": {
-      "target": [{ "target": "dmg", "arch": ["arm64"] }],
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
       "identity": null,
-      "extendInfo": { "NSCameraUsageDescription": "Print Performer uses the camera for hand gestures. Video never leaves your Mac." }
-    }
+      "extendInfo": {
+        "NSCameraUsageDescription": "Print Performer uses the camera for hand gestures. Video never leaves your Mac."
+      }
+    },
+    "afterPack": "scripts/adhoc-sign.js"
   }
 }
