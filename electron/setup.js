@@ -72,7 +72,7 @@ async function doSetup() {
   const send = (line, p) => { if (p != null) pct = p; log('setup:', line); emit({ line, pct }); };
   const env = {
     ...process.env,
-    UV_PYTHON_INSTALL_DIR: P.python, UV_CACHE_DIR: P.uvCache, UV_PROJECT_ENVIRONMENT: P.env, UV_PYTHON_PREFERENCE: 'only-managed',
+    UV_PYTHON_INSTALL_DIR: P.python, UV_CACHE_DIR: P.uvCache, UV_PROJECT_ENVIRONMENT: P.env, UV_PYTHON_PREFERENCE: 'only-managed', NO_COLOR: '1',
   };
   send('Installing the audio engine (one time, a few minutes)', 2);
   await run(uvPath(), ['sync', '--frozen', '--python', '3.12'], { cwd: P.engine, env }, (l) => {
