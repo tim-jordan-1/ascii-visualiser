@@ -5,7 +5,7 @@ const protocol = require('./protocol');
 
 protocol.registerScheme();
 
-const REPO = ''; // 'owner/name' to enable the release check
+const REPO = 'tim-jordan-1/ascii-visualiser'; // 'owner/name' to enable the release check
 const ORIGIN = 'app://ui';
 let win = null;
 
