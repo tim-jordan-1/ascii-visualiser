@@ -23,8 +23,8 @@ test/       e2e tests (Playwright _electron) and fixtures
 
 - `app://ui/<path>` serves `ui/`. The window loads `app://ui/index.html`.
 - `app://tracks/<id>/<path>` serves `APP_DATA/tracks/<id>/`. Supports `Range` (206).
-- `app://demo/<path>` serves the bundled demo track folder `ui/demo/` (same layout as a track folder).
-- Anything outside these roots: 403.
+- `app://demo/<path>` serves the bundled demo track folder `ui/demo/`. It has the same layout as a track folder.
+- A path outside these roots gets 403.
 
 ## Engine CLI (analyse.py)
 
@@ -32,18 +32,18 @@ test/       e2e tests (Playwright _electron) and fixtures
 python analyse.py <job_dir> --url <link> | --file <path>
 ```
 
-- Writes `<job_dir>/status.json` on every stage change: `{"stage","pct","msg","error","at","pid"}`. Stages in order: `download`, `separate`, `beats`, `lyrics`, `done`; or `error`.
+- Writes `<job_dir>/status.json` on every stage change: `{"stage","pct","msg","error","at","pid"}`. Stages in order: `download`, `separate`, `beats`, `lyrics`, `done`. On failure the stage is `error`.
 - Writes `<job_dir>/log.txt` (tool output). yt-dlp and Demucs percent lines go here.
 - Writes `<job_dir>/track.json` at the end with `"schema": 1` plus today's fields.
 - Exits 0 on success, 1 on error (status `error` has the message).
-- Calls `yt-dlp` and `ffmpeg` from `PATH`. Demucs device from env `PP_DEVICE` (default `mps`); on a Demucs error with `mps` it retries once with `cpu` and logs the reason. Whisper model from `WHISPER_MODEL` (default `base`).
+- Calls `yt-dlp` and `ffmpeg` from `PATH`. Demucs device from env `PP_DEVICE` (default `mps`). If Demucs fails on `mps`, it retries once with `cpu` and logs the reason. Whisper model from `WHISPER_MODEL` (default `base`).
 - Exits on SIGTERM without leaving child processes (children are in its process group; the shell kills the group).
 
 ## Preload bridge: `window.bridge`
 
 | Call | Returns | Notes |
 |---|---|---|
-| `analyse({url})` or `analyse({path})` | `Promise<{id} \| {error}>` | `error: "busy"` if a job runs, `"bad link"` if not http(s), `"not ready"` if engine setup is not done. If `track.json` exists already, returns `{id, cached: true}`. |
+| `analyse({url})` or `analyse({path})` | `Promise<{id} \| {error}>` | Errors: `"busy"` (a job runs), `"bad link"` (not http or https), `"not ready"` (setup not done). If `track.json` exists, it returns `{id, cached: true}`. |
 | `pathForFile(file)` | string | `webUtils.getPathForFile` for a `File` from `<input type=file>`. |
 | `cancel()` | `Promise<void>` | Cancels the running job. |
 | `onJob(cb)` | unsubscribe fn | `cb({id, stage, pct, msg, error})`. `pct` already folds the yt-dlp and Demucs percent (same spans as `server.py`: download 5+10, separate 15+55). Last event is `stage: "done"` or `"error"`. |
@@ -55,11 +55,13 @@ python analyse.py <job_dir> --url <link> | --file <path>
 | `retrySetup()` | `Promise<void>` | |
 | `removeEngineData()` | `Promise<void>` | Deletes env, python, uv cache, models, bin. Tracks stay. |
 | `copyDiagnostics()` | `Promise<string>` | Copies versions + last 200 log lines to the clipboard, returns the text. |
-| `onUpdate(cb)` | unsubscribe fn | `cb({version, url})` when GitHub has a newer release. |
+| `onUpdate(cb)` | unsubscribe fn | If GitHub has a newer release, it calls `cb({version, url})`. |
 | `openExternal(url)` | void | Only `https:` URLs. |
 
-The renderer must not assume `window.bridge` exists in a plain browser; guard with `if (window.bridge)`.
+In a plain browser `window.bridge` does not exist. Guard each use with `if (window.bridge)`.
 
 ## IPC channels (internal to electron/)
 
-`pp:analyse`, `pp:cancel`, `pp:job` (main to renderer), `pp:library`, `pp:delete`, `pp:setup-status`, `pp:setup` (main to renderer), `pp:setup-retry`, `pp:remove-engine`, `pp:diagnostics`, `pp:update` (main to renderer), `pp:open-external`.
+Renderer to main: `pp:analyse`, `pp:cancel`, `pp:library`, `pp:delete`, `pp:setup-status`, `pp:setup-retry`, `pp:remove-engine`, `pp:diagnostics`, `pp:open-external`.
+
+Main to renderer: `pp:job`, `pp:setup`, `pp:update`.
