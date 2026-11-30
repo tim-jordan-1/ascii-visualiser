@@ -1,5 +1,5 @@
 // Print Performer proof of concept. Wires audio analysis, gestures and the outline hands into the F layout.
-// Three sources: a song link or file analysed by server.py into stems (the real thing), a plain file played as one mix, and a synth demo.
+// Three sources: a song link or file analysed by the desktop shell (window.bridge) into stems (the real thing), a plain file played as one mix, and a synth demo.
 import { Analyser, DemoTrack, parseLrc, SECTIONS, FINGERS } from './audio.js';
 import { StemPlayer, COMPONENTS } from './track.js';
 import { Gestures } from './gestures.js';
@@ -8,6 +8,7 @@ import { Tour } from './onboard.js';
 import { Fx, FX } from './fx.js';
 
 const $ = id => document.getElementById(id);
+const B = window.bridge; // the Electron preload bridge; missing in a plain browser
 const RAMP = '_.-=+*#%@';
 const TICK = 50; // ms per lane column (20 fps)
 const ROMAN = ['I.', 'II.', 'III.', 'IV.', 'V.'];
@@ -52,7 +53,7 @@ function loadFile(file) {
 }
 async function loadStems(id) {
   ensureCtx(); stopAll();
-  st.base = `tracks/${id}/`;
+  st.base = B.trackBase(id);
   const track = await (await fetch(st.base + 'track.json', { cache: 'no-store' })).json();
   player = new StemPlayer(ctx, fx);
   jobMsg('loading stems'); jobUI({ stage: 'done', pct: 100, msg: 'loading stems' });
@@ -245,45 +246,77 @@ function jobUI(s) {
   $('jobTime').textContent = mmss((performance.now() - job.t0) / 1000);
 }
 function jobEnd(err) {
-  clearInterval(job.timer); $('analyse').disabled = false; $('analyse').textContent = 'Analyse';
+  clearInterval(job.timer); $('analyse').disabled = !ready; $('analyse').textContent = 'Analyse';
   if (!err) { $('jobPanel').hidden = true; return; }
   $('jobPanel').classList.add('error'); $('jobHead').textContent = 'ANALYSIS FAILED';
   $('jobLine').textContent = `x ${err}`; [...$('stages').children].forEach(li => li.classList.remove('now'));
 }
-async function watchJob(id) {
-  for (;;) {
-    let s;
-    try { s = await (await fetch(`/api/job/${id}`, { cache: 'no-store' })).json(); }
-    catch (e) { jobEnd('server not running: start server.py and reload'); jobMsg('server not running'); return; }
-    if (s.stage === 'done') return loadStems(id);
-    if (s.stage === 'error' || s.stage === 'missing') { const m = 'analysis failed: ' + (s.error || s.stage) + ` · tracks/${id}/log.txt`; jobMsg(m); jobEnd(m); return; }
-    jobMsg(`${s.stage} ${s.pct}% · ${s.msg}`); jobUI(s);
-    await new Promise(r => setTimeout(r, 1000));
+const ERR = { busy: 'Another analysis is running. Wait for it to finish.', 'bad link': 'That is not an http or https link.', 'not ready': 'The analysis engine is not ready yet.' };
+const fail = e => { const m = ERR[e] || String(e); jobMsg(m); jobEnd(m); };
+const openTrack = id => loadStems(id).catch(e => fail('could not load the track: ' + e.message));
+// One subscription for the whole page; the shell runs one job at a time.
+if (B) B.onJob(s => {
+  if (s.stage === 'done') return openTrack(s.id).then(refreshLib);
+  if (s.stage === 'error') return fail('analysis failed: ' + (s.error || s.msg || 'unknown'));
+  jobMsg(`${s.stage} ${s.pct}% · ${s.msg}`); jobUI(s);
+});
+async function analyse(arg, label) {
+  ensureCtx(); jobStart(label); jobUI({ stage: 'download', pct: 0, msg: 'starting' });
+  try {
+    const r = await B.analyse(arg);
+    if (r.error) return fail(r.error);
+    if (r.cached) openTrack(r.id);
+  } catch (e) { fail(e.message); }
+}
+const analyseLink = url => analyse({ url }, url.replace(/^https?:\/\//, ''));
+const analyseFile = file => analyse({ path: B.pathForFile(file) }, file.name);
+
+// --- engine setup, library, footer, updates (desktop shell only) ---------------
+let ready = !B;
+function setReady(r) { ready = r; $('setupPanel').hidden = r; $('analyse').disabled = !r; }
+function setupUI({ line, pct = 0, error }) {
+  const k = Math.round(pct * 0.3);
+  $('setupBar').textContent = `[${'#'.repeat(k)}${'.'.repeat(30 - k)}] ${String(Math.round(pct)).padStart(3)}%`;
+  $('setupLine').textContent = error ? `x ${error}` : line || '';
+  $('setupRetry').hidden = !error;
+}
+async function refreshLib() {
+  if (!B) return;
+  const box = $('library'); box.textContent = '';
+  for (const t of await B.library()) {
+    const row = document.createElement('div'); row.className = 'row';
+    const pick = document.createElement('button'); pick.className = 'pick'; pick.onclick = () => openTrack(t.id);
+    pick.innerHTML = '<span class="tt"></span><span class="mt"></span>'; pick.firstChild.textContent = t.title;
+    pick.lastChild.textContent = `${mmss(t.duration)} · ${(t.bytes / 1048576).toFixed(0)} MB`;
+    const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.setAttribute('aria-label', 'Delete ' + t.title);
+    del.onclick = async () => { if (confirm(`Delete "${t.title}" from the library?`)) { await B.deleteTrack(t.id); refreshLib(); } };
+    row.append(pick, del); box.append(row);
   }
 }
-async function analyseLink(url) {
-  ensureCtx(); jobStart(url.replace(/^https?:\/\//, '')); jobUI({ stage: 'download', pct: 0, msg: 'asking the server' });
-  try {
-    const r = await (await fetch('/api/analyse?url=' + encodeURIComponent(url))).json();
-    if (r.error) { jobMsg(r.error); return jobEnd(r.error); }
-    watchJob(r.id);
-  } catch (e) { jobMsg('server not running'); jobEnd('server not running: start server.py and reload'); }
-}
-async function analyseFile(file) {
-  ensureCtx(); jobStart(file.name); jobUI({ stage: 'download', pct: 0, msg: 'uploading the file' });
-  try {
-    const r = await (await fetch('/api/upload?name=' + encodeURIComponent(file.name), { method: 'POST', body: file })).json();
-    if (r.error) { jobMsg(r.error); return jobEnd(r.error); }
-    jobMsg('uploaded · analysing'); watchJob(r.id);
-  } catch (e) { jobMsg('no server: playing the file as one mix'); jobEnd(); loadFile(file); }
+if (B) {
+  $('library').insertAdjacentHTML('beforebegin', '<div class="fl" style="margin-top:8px">LIBRARY</div>');
+  $('diag').hidden = $('rmEngine').hidden = false; $('analyse').disabled = true;
+  B.onSetup(e => { setupUI(e); if (e.ready) setReady(true); else if (e.error) setReady(false); });
+  B.setupStatus().then(s => { if (s.ready) setReady(true); else { setReady(false); setupUI({ line: s.running ? 'starting' : '', error: s.error }); } });
+  $('setupRetry').onclick = () => { setupUI({ line: 'retrying' }); B.retrySetup(); };
+  $('diag').onclick = async () => { await B.copyDiagnostics(); $('diag').textContent = 'Copied'; setTimeout(() => { $('diag').textContent = 'Copy diagnostics'; }, 2000); };
+  $('rmEngine').onclick = async () => {
+    if (!confirm('Remove the analysis engine (about 1.6 GB)? Your tracks stay. You can set it up again.')) return;
+    await B.removeEngineData(); setReady(false); setupUI({ line: 'engine data removed', error: 'engine data removed. Press Retry to set it up again.' });
+  };
+  B.onUpdate(({ version, url }) => {
+    const a = $('update'); a.textContent = `New version v${String(version).replace(/^v/, '')} available`; a.hidden = false;
+    a.onclick = e => { e.preventDefault(); B.openExternal(url); };
+  });
+  refreshLib();
 }
 
 // --- controls --------------------------------------------------------------
 $('play').onclick = () => play(!st.playing);
 $('demo').onclick = () => { st.take++; $('take').textContent = String(st.take).padStart(2, '0'); startDemo(); };
-$('analyse').onclick = () => { const u = $('url').value.trim(); if (u) analyseLink(u); };
+$('analyse').onclick = () => { const u = $('url').value.trim(); if (!u) return; if (!B) return jobMsg('Open the desktop app to analyse links'); analyseLink(u); };
 $('url').onkeydown = e => { if (e.key === 'Enter') $('analyse').click(); };
-$('trackFile').onchange = e => { if (e.target.files[0]) analyseFile(e.target.files[0]); };
+$('trackFile').onchange = e => { const f = e.target.files[0]; if (f) B ? analyseFile(f) : loadFile(f); };
 $('lrcFile').onchange = async e => { const f = e.target.files[0]; if (f) st.lyrics = parseLrc(await f.text()); };
 $('scrub').oninput = e => {
   if (st.mode === 'file' && audioEl.duration) audioEl.currentTime = audioEl.duration * e.target.value / 1000;
@@ -314,8 +347,5 @@ addEventListener('keydown', e => {
   else if (ri >= 0) onEvent('section', { sec: ri });
   else if (e.key === ' ') { e.preventDefault(); play(!st.playing); }
 });
-// ?track=<id> reopens an analysed track.
-const q = new URLSearchParams(location.search).get('track');
-if (q && /^[a-f0-9]{10}$/.test(q)) watchJob(q);
-if (tour.shouldOpen()) tour.open(q ? 1 : 0); // a shared ?track link already chose the music
+if (tour.shouldOpen()) tour.open(0);
 window.pp = { st, onEvent, gestures, get fx() { return fx; }, get player() { return player; } }; // console hooks: pp.onEvent('fx', { finger: 'index', level: 0.2 })

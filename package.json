@@ -1,0 +1,30 @@
+{
+  "name": "print-performer",
+  "version": "0.1.0",
+  "description": "Print Performer: ASCII music visualiser",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "playwright test",
+    "dist": "electron-builder --mac dmg --arm64"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "electron": "39.8.10",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.printperformer.desktop",
+    "productName": "Print Performer",
+    "files": ["electron/**", "ui/**", "package.json"],
+    "extraResources": [
+      { "from": "engine", "to": "engine", "filter": ["**/*", "!**/__pycache__/**", "!.venv/**"] },
+      { "from": "vendor/bin/uv", "to": "bin/uv" }
+    ],
+    "mac": {
+      "target": [{ "target": "dmg", "arch": ["arm64"] }],
+      "identity": null,
+      "extendInfo": { "NSCameraUsageDescription": "Print Performer uses the camera for hand gestures. Video never leaves your Mac." }
+    }
+  }
+}

@@ -1,10 +1,10 @@
-// Camera hands: MediaPipe Hand Landmarker (CDN), eased landmarks in page space, continuous finger curl per finger,
+// Camera hands: MediaPipe Hand Landmarker (vendored), eased landmarks in page space, continuous finger curl per finger,
 // and the performance mapping. Both hands work the same way: how far each finger is curled is a continuous value,
 // straight = 1, curled into the palm = 0. Left fingers set component levels, right fingers set effect amounts
 // (curled = effect in). Left wrist height sets the master level, right wrist height the brightness.
 
-const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const MP = new URL('./vendor/mediapipe', import.meta.url).href; // vendored: no remote origins under the CSP
+const MODEL = MP + '/hand_landmarker.task';
 const ORDER = ['index', 'middle', 'ring', 'pinky', 'thumb'];
 
 const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);

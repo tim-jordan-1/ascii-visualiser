@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Print Performer</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' app: 'wasm-unsafe-eval'; style-src 'self' app: 'unsafe-inline'; font-src 'self' app:; img-src 'self' app: blob: data:; media-src 'self' app: blob:; connect-src 'self' app: blob: data:; worker-src 'self' app: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<style>
+  @font-face { font-family: 'Instrument Serif'; font-style: normal; font-weight: 400; font-display: swap; src: url(./vendor/fonts/instrument-serif-latin-400-normal.woff2) format('woff2') }
+  @font-face { font-family: 'Instrument Serif'; font-style: italic; font-weight: 400; font-display: swap; src: url(./vendor/fonts/instrument-serif-latin-400-italic.woff2) format('woff2') }
+  @font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url(./vendor/fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2') }
+  @font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url(./vendor/fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2') }
+</style>
 <style>
   :root { --paper: #F3EFE6; --ink: #1F1B17; --muted: #5A524A; --faint: #716860; --rule: #D9D2C7; --accent: #B23A2A; --mono: 'IBM Plex Mono', ui-monospace, monospace; --serif: 'Instrument Serif', Georgia, serif; }
   * { box-sizing: border-box }
@@ -71,6 +77,15 @@
   .stages li.now { color: var(--accent) }
   .jobpanel .d a { color: var(--muted) }
   .btn[disabled] { color: var(--muted); border-color: var(--rule); cursor: progress }
+  .lib { display: flex; flex-direction: column; margin-top: 4px }
+  .lib:empty { display: none }
+  .lib .row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--rule) }
+  .lib .row button.pick { flex: 1; min-width: 0; min-height: 36px; display: flex; gap: 12px; justify-content: space-between; text-align: left; background: transparent; border: 0; cursor: pointer }
+  .lib .row .tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .lib .row .mt { color: var(--muted); white-space: nowrap }
+  .lib .row button.del { min-height: 36px; padding: 0 8px; background: transparent; border: 0; color: var(--muted); cursor: pointer }
+  .lib .row button.del:hover { color: var(--accent) }
+  #update { font-size: 12px; color: var(--accent) }
   .btn.primary { background: var(--ink); color: var(--paper) }
   /* First-run setup: the tint and its cut-out are one box-shadow, so the page under the tour stays clickable. */
   #tour { position: fixed; inset: 0; z-index: 5; pointer-events: none }
@@ -109,12 +124,20 @@
       <h1 id="title">no track</h1>
     </div>
     <div style="flex:1"></div>
+    <a id="update" href="#" hidden></a>
     <div class="meta" id="job" aria-live="polite"></div>
     <div class="meta"><span id="camDot" class="dot" aria-hidden="true"></span><span id="camMsg">camera · off</span></div>
     <button id="handsBtn" class="tab" aria-pressed="false">Hands</button>
     <button id="setupBtn" class="tab" aria-pressed="false">Setup</button>
     <div class="meta" id="tempo">120 BPM · bar 1 · beat 1</div>
   </header>
+
+  <section id="setupPanel" class="jobpanel" hidden aria-label="Engine setup" aria-live="polite">
+    <div class="label"><span class="t" id="setupHead">Setting up the analysis engine (about 1.6 GB, one time)</span><span class="d">The demo plays meanwhile.</span></div>
+    <pre id="setupBar"></pre>
+    <div class="d" id="setupLine"></div>
+    <div><button id="setupRetry" class="btn" hidden>Retry</button></div>
+  </section>
 
   <section id="jobPanel" class="jobpanel" hidden aria-label="Analysis progress" aria-live="polite">
     <div class="label"><span class="t" id="jobHead">ANALYSING</span><span class="d" id="jobSrc"></span><span class="q" id="jobTime"></span></div>
@@ -167,12 +190,14 @@
     <div class="field" style="flex:1 1 200px;min-width:160px"><label for="scrub">POSITION</label><input id="scrub" type="range" min="0" max="1000" value="0" style="width:100%"></div>
     <div class="field"><label for="settle">FINGER SMOOTHING <span id="settleV">120</span> MS</label><input id="settle" type="range" min="40" max="400" value="120" style="width:160px"></div>
     <div class="field"><label for="quant">SECTION QUANTIZE</label><select id="quant"><option value="bar">next bar</option><option value="beat">next beat</option><option value="now">instant</option></select></div>
-    <div class="field" id="songField" style="flex:1 1 320px;min-width:240px"><label for="url">SONG LINK · stems, lyrics, beats and sections</label><div style="display:flex;gap:8px"><input id="url" type="url" placeholder="https://www.youtube.com/watch?v=…" style="flex:1;min-height:44px;background:transparent;border:1px solid var(--ink);border-radius:0;padding:0 10px"><button id="analyse" class="btn">Analyse</button></div></div>
+    <div class="field" id="songField" style="flex:1 1 320px;min-width:240px"><label for="url">SONG LINK · stems, lyrics, beats and sections</label><div style="display:flex;gap:8px"><input id="url" type="url" placeholder="https://www.youtube.com/watch?v=…" style="flex:1;min-height:44px;background:transparent;border:1px solid var(--ink);border-radius:0;padding:0 10px"><button id="analyse" class="btn">Analyse</button></div><div id="library" class="lib" aria-label="Library"></div></div>
     <label class="file">Track<input id="trackFile" type="file" accept="audio/*"></label>
     <label class="file">Lyrics .lrc<input id="lrcFile" type="file" accept=".lrc,.txt"></label>
     <button id="demo" class="btn">Demo take</button>
     <button id="export" class="btn">Export take</button>
-    <div class="hint">No camera? Keys <kbd>1</kbd>–<kbd>5</kbd> switch the left fingers between silent and full, <kbd>q w e r t</kbd> pick a movement. A link or file goes through server.py (Demucs, Whisper, librosa) and comes back as five components, one per finger.</div>
+    <button id="diag" class="btn" hidden>Copy diagnostics</button>
+    <button id="rmEngine" class="btn" hidden>Remove engine data</button>
+    <div class="hint">No camera? Keys <kbd>1</kbd>–<kbd>5</kbd> switch the left fingers between silent and full, <kbd>q w e r t</kbd> pick a movement. A link or file is analysed on this computer (Demucs, Whisper, librosa) and comes back as five components, one per finger.</div>
   </footer>
 </main>
 <div id="tour" hidden>

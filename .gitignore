@@ -1,7 +1,8 @@
 node_modules/
 dist/
 *.wav
-*.task
 .venv/
 vendor/bin/
 test/out/
+test-results/
+playwright-report/

@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const STEPS = [
   {
     target: 'songField', title: 'Choose the music.',
-    body: () => `<p>Paste a song link and press <b>Analyse</b>. The server splits it into kick, snare, bass, vocals and keys, one per finger. A 3 minute song takes a few minutes.</p>
+    body: () => `<p>Paste a song link and press <b>Analyse</b>. The app splits it into kick, snare, bass, vocals and keys, one per finger. A 3 minute song takes a few minutes.</p>
       <p>Or start now with the built-in track.</p><button class="btn" data-act="demo">Play the demo take</button>`,
     next: 'Next',
   },
