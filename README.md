@@ -78,3 +78,5 @@ The design of the app is in `CONTRACT.md`. The page is in `ui/`, the Electron sh
 | yt-dlp | Unlicense |
 | ffmpeg from imageio-ffmpeg | GPL build |
 | Instrument Serif, IBM Plex Mono | SIL Open Font License (files in `ui/vendor/fonts/`) |
+
+Security status and known open items are in [SECURITY.md](SECURITY.md).
