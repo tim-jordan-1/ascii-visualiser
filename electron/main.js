@@ -34,6 +34,8 @@ async function checkRelease() {
 }
 
 app.whenReady().then(() => {
+  // Packaged builds get build/icon.icns from electron-builder; npm start runs stock Electron.app.
+  if (!app.isPackaged && app.dock) app.dock.setIcon(require('path').join(__dirname, '..', 'build', 'icon.png'));
   if (process.platform !== 'darwin' || process.arch !== 'arm64') {
     dialog.showMessageBoxSync({ type: 'error', message: 'Runs on macOS with Apple Silicon (M1 or later) only. Intel Macs, Windows and Linux are not supported.' });
     app.quit();
